@@ -1,0 +1,76 @@
+# Day 13 Progress Report
+
+**Project:** QuantumVault  
+**Role:** Member 1 – Cryptography & Post-Quantum Cryptography Engineer  
+**Focus:** Encrypted Package Integrity and Tamper Detection
+
+## 1. Objective
+
+The objective was to examine how the hybrid encryption workflow responds when encrypted package components are modified, corrupted, or supplied incorrectly.
+
+## 2. Work Performed
+
+- Reviewed the relationship between ML-KEM decapsulation and AES-256-GCM authentication.
+- Studied how AES-GCM detects unauthorized modifications to encrypted data.
+- Prepared test cases for modified ciphertext, incorrect nonce, incorrect salt, and invalid KEM ciphertext.
+- Examined how malformed package data should be rejected before reaching the decryption process.
+- Reviewed the importance of protecting cryptographic metadata against unauthorized modification.
+
+## 3. Implementation
+
+Prepared a test function to verify that AES-GCM rejects modified ciphertext.
+
+```python
+import os
+from cryptography.hazmat.primitives.ciphers.aead import AESGCM
+from cryptography.exceptions import InvalidTag
+
+def test_ciphertext_tampering():
+    key = AESGCM.generate_key(bit_length=256)
+    aes = AESGCM(key)
+
+    nonce = os.urandom(12)
+    plaintext = b"QuantumVault confidential data"
+
+    ciphertext = aes.encrypt(nonce, plaintext, None)
+
+    # Modify one byte of the encrypted data
+    modified = bytearray(ciphertext)
+    modified[0] ^= 1
+
+    try:
+        aes.decrypt(nonce, bytes(modified), None)
+        return False
+    except InvalidTag:
+        return True
+```
+
+## 4. Test Scenarios Considered
+
+| Test case | Expected behavior |
+|---|---|
+| Original ciphertext | Successful decryption |
+| Modified ciphertext | Authentication failure |
+| Incorrect AES key | Authentication failure |
+| Incorrect nonce | Authentication failure |
+| Modified salt | Different derived key and authentication failure |
+| Malformed package | Rejected during validation |
+
+## 5. Security Observations
+
+AES-256-GCM provides authenticated encryption, meaning it verifies both confidentiality and integrity during decryption.
+
+The ML-KEM component establishes the shared secret, while AES-GCM provides authentication for the encrypted payload. If decapsulation produces an incorrect shared secret, the resulting AES key should fail authentication.
+
+Cryptographic metadata also requires protection. Important fields such as package version and file identifiers should be authenticated using AES-GCM associated data (AAD) when the package format is finalized.
+
+## 6. Outcome
+
+A tamper-detection testing approach was prepared for the hybrid encryption workflow. The work helped identify how corrupted or modified encrypted packages can be detected before plaintext is returned.
+
+## 7. Next Steps
+
+- Review the overall cryptographic workflow and its interfaces.
+- Improve package validation and error handling.
+- Prepare integration requirements for the secure filesystem module.
+- Reserve extended security testing and performance evaluation for Week 4.
