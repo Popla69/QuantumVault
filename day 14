@@ -1,0 +1,83 @@
+# Day 14 Progress Report
+
+**Project:** QuantumVault  
+**Role:** Member 1 – Cryptography & Post-Quantum Cryptography Engineer  
+**Focus:** Cryptographic Workflow Review and Week 2 Consolidation
+
+## 1. Objective
+
+The objective was to review the work completed during the second development week and consolidate the proposed hybrid post-quantum encryption workflow. The focus was on checking the interaction between ML-KEM-768, HKDF-SHA-256, and AES-256-GCM.
+
+## 2. Work Performed
+
+- Reviewed the ML-KEM-768 key generation, encapsulation, and decapsulation workflow.
+- Revisited shared-secret derivation using HKDF-SHA-256.
+- Reviewed AES-256-GCM encryption and decryption operations.
+- Examined the encrypted package structure containing the KEM ciphertext, salt, nonce, and encrypted payload.
+- Reviewed serialization and deserialization requirements for binary cryptographic data.
+- Consolidated validation scenarios for corrupted ciphertext, incorrect keys, invalid nonces, and malformed packages.
+- Identified areas requiring additional security controls before integration.
+
+## 3. Consolidated Cryptographic Workflow
+
+The proposed workflow follows these stages:
+
+1. **Key Generation:** Generate an ML-KEM-768 public and private key pair.
+2. **Encapsulation:** Use the recipient's public key to generate a shared secret and KEM ciphertext.
+3. **Key Derivation:** Use HKDF-SHA-256 to derive a 256-bit AES encryption key.
+4. **Encryption:** Encrypt the original data using AES-256-GCM with a unique 96-bit nonce.
+5. **Packaging:** Combine the KEM ciphertext, salt, nonce, and encrypted payload into a structured package.
+6. **Decryption:** Decapsulate the KEM ciphertext, derive the AES key, and authenticate and decrypt the payload.
+
+## 4. Architecture Representation
+
+```text
+        Recipient Public Key
+                 |
+                 v
+          ML-KEM-768
+                 |
+        +--------+--------+
+        |                 |
+   KEM Ciphertext    Shared Secret
+                          |
+                          v
+                    HKDF-SHA-256
+                          |
+                          v
+                     AES-256 Key
+                          |
+                          v
+                    AES-256-GCM
+                          |
+                          v
+                   Encrypted Data
+                          |
+                          v
+                 Encrypted Package
+```
+
+## 5. Current Technical Considerations
+
+The review identified several requirements for the next development phase:
+
+- Private keys must be protected when stored on disk.
+- Public-key authenticity must be established to reduce public-key substitution and man-in-the-middle risks.
+- AES-GCM nonces must never be reused with the same key.
+- Package metadata should be authenticated using associated data (AAD) where appropriate.
+- Cryptographic exceptions should be handled without exposing sensitive information.
+- Official NIST test vectors and additional negative tests should be incorporated into validation.
+
+## 6. Outcome
+
+The second week's work was consolidated into a defined hybrid encryption architecture. The workflow and package format now have a clearer structure for future integration with the secure filesystem and application backend.
+
+The cryptographic implementation still requires further testing, secure key management, and integration validation before it can be considered production-ready.
+
+## 7. Week 3 Development Plan
+
+- Develop a more structured cryptographic service interface.
+- Work on private-key storage and retrieval protection.
+- Integrate the encryption and decryption workflow with the filesystem module.
+- Improve package metadata validation and authenticated data handling.
+- Coordinate integration testing with the backend team.
