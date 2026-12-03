@@ -1,0 +1,113 @@
+# Day 15 Progress Report
+
+**Project:** QuantumVault  
+**Role:** Member 1 – Cryptography & Post-Quantum Cryptography Engineer  
+**Focus:** Cryptographic Service Architecture and Backend Integration Preparation
+
+## 1. Objective
+
+The objective was to organize the existing hybrid encryption workflow into a reusable cryptographic service. This service will provide standardized encryption and decryption functions that can later be integrated with the secure filesystem and backend modules.
+
+## 2. Work Performed
+
+- Reviewed the existing ML-KEM-768 and AES-256-GCM workflow.
+- Identified the need to separate cryptographic operations from application and filesystem logic.
+- Designed a service interface for encryption, decryption, and key generation.
+- Defined the expected input and output formats for communication with the backend module.
+- Reviewed error-handling requirements for invalid keys, corrupted packages, and authentication failures.
+- Prepared an initial modular implementation structure.
+
+## 3. Proposed Project Structure
+
+```text
+quantumvault/
+│
+├── crypto/
+│   ├── __init__.py
+│   ├── kem_manager.py
+│   ├── key_derivation.py
+│   ├── encryption.py
+│   └── crypto_service.py
+│
+├── storage/
+│   └── file_manager.py
+│
+├── backend/
+│   └── api.py
+│
+└── tests/
+    └── test_crypto_service.py
+```
+
+## 4. Initial Implementation
+
+An initial service interface was prepared to combine the existing cryptographic components.
+
+```python
+class CryptoService:
+
+    def __init__(self, kem_manager, encryption):
+        self.kem_manager = kem_manager
+        self.encryption = encryption
+
+    def encrypt_file(self, public_key, file_data):
+        if not isinstance(file_data, bytes):
+            raise TypeError("File data must be bytes")
+
+        kem_ciphertext, shared_secret = (
+            self.kem_manager.encapsulate(public_key)
+        )
+
+        package = self.encryption.encrypt(
+            shared_secret,
+            file_data
+        )
+
+        package["kem_ciphertext"] = kem_ciphertext
+
+        return package
+
+    def decrypt_file(self, private_key, package):
+        shared_secret = self.kem_manager.decapsulate(
+            private_key,
+            package["kem_ciphertext"]
+        )
+
+        return self.encryption.decrypt(
+            shared_secret,
+            package
+        )
+```
+
+*Note: This is an interface-level example. The actual `kem_manager` and `encryption` methods must match the project's existing implementations and package format.*
+
+## 5. Integration Requirements
+
+The cryptographic service is intended to communicate with the filesystem module through a simple interface:
+
+| Operation | Input | Expected output |
+|---|---|---|
+| Encrypt | Public key and file bytes | Encrypted package |
+| Decrypt | Private key and encrypted package | Original file bytes |
+| Key generation | Key-generation request | Public/private key pair |
+
+The filesystem module will handle file storage and retrieval, while the cryptographic service will handle encryption, decryption, and cryptographic validation.
+
+## 6. Security Considerations
+
+- Private keys must not be exposed through backend responses.
+- Sensitive cryptographic values must not appear in application logs.
+- Invalid encrypted packages must be rejected.
+- AES-GCM authentication failures must prevent plaintext from being returned.
+- Key storage and access control require additional implementation.
+
+## 7. Outcome
+
+A modular cryptographic service design was prepared to separate encryption logic from filesystem and backend responsibilities. This establishes an interface for future integration without tightly coupling cryptographic operations to application logic.
+
+## 8. Next Steps
+
+- Develop the private-key storage and retrieval mechanism.
+- Define secure key access between the cryptographic service and backend.
+- Begin connecting the cryptographic service with the filesystem module.
+- Add integration tests for file encryption and decryption.
