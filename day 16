@@ -1,113 +1,110 @@
-# Day 15 Progress Report
+# Day 16 Progress Report
 
 **Project:** QuantumVault  
 **Role:** Member 1 – Cryptography & Post-Quantum Cryptography Engineer  
-**Focus:** Cryptographic Service Architecture and Backend Integration Preparation
+**Focus:** Private-Key Protection and Secure Key Storage Design
 
 ## 1. Objective
 
-The objective was to organize the existing hybrid encryption workflow into a reusable cryptographic service. This service will provide standardized encryption and decryption functions that can later be integrated with the secure filesystem and backend modules.
+The objective was to investigate secure storage techniques for cryptographic private keys and design a mechanism to protect ML-KEM-768 private keys when stored locally.
 
 ## 2. Work Performed
 
-- Reviewed the existing ML-KEM-768 and AES-256-GCM workflow.
-- Identified the need to separate cryptographic operations from application and filesystem logic.
-- Designed a service interface for encryption, decryption, and key generation.
-- Defined the expected input and output formats for communication with the backend module.
-- Reviewed error-handling requirements for invalid keys, corrupted packages, and authentication failures.
-- Prepared an initial modular implementation structure.
+- Reviewed the security risks associated with storing private keys in plaintext.
+- Studied the use of AES-256-GCM for protecting private-key material at rest.
+- Designed a layered key-protection approach in which a randomly generated storage key encrypts the ML-KEM private key.
+- Examined the role of a separate key-encryption key (KEK) and data-encryption key (DEK).
+- Considered secure handling of key files, access restrictions, and sensitive memory values.
+- Identified the need to separate key storage operations from normal file encryption and decryption.
 
-## 3. Proposed Project Structure
+## 3. Proposed Key Protection Architecture
+
+The proposed design follows this structure:
 
 ```text
-quantumvault/
-│
-├── crypto/
-│   ├── __init__.py
-│   ├── kem_manager.py
-│   ├── key_derivation.py
-│   ├── encryption.py
-│   └── crypto_service.py
-│
-├── storage/
-│   └── file_manager.py
-│
-├── backend/
-│   └── api.py
-│
-└── tests/
-    └── test_crypto_service.py
+       ML-KEM Private Key
+               |
+               v
+       Key Protection Layer
+               |
+        AES-256-GCM
+               |
+       Encrypted Private Key
+               |
+               v
+       Secure Key Storage
 ```
 
-## 4. Initial Implementation
+A separate key-encryption key protects the private key. The KEK must itself be securely managed, rather than stored beside the encrypted private key without protection.
 
-An initial service interface was prepared to combine the existing cryptographic components.
+## 4. Initial Implementation Concept
+
+The following example demonstrates encrypting private-key bytes using AES-256-GCM.
 
 ```python
-class CryptoService:
+import os
+import json
+import base64
+from cryptography.hazmat.primitives.ciphers.aead import AESGCM
 
-    def __init__(self, kem_manager, encryption):
-        self.kem_manager = kem_manager
-        self.encryption = encryption
+def protect_private_key(private_key, storage_key):
+    if len(storage_key) != 32:
+        raise ValueError("Storage key must be 32 bytes")
 
-    def encrypt_file(self, public_key, file_data):
-        if not isinstance(file_data, bytes):
-            raise TypeError("File data must be bytes")
+    nonce = os.urandom(12)
+    aes = AESGCM(storage_key)
 
-        kem_ciphertext, shared_secret = (
-            self.kem_manager.encapsulate(public_key)
-        )
+    encrypted_key = aes.encrypt(
+        nonce,
+        private_key,
+        b"QuantumVault-MLKEM-768"
+    )
 
-        package = self.encryption.encrypt(
-            shared_secret,
-            file_data
-        )
+    return {
+        "nonce": base64.b64encode(nonce).decode("ascii"),
+        "encrypted_key": base64.b64encode(
+            encrypted_key
+        ).decode("ascii")
+    }
 
-        package["kem_ciphertext"] = kem_ciphertext
 
-        return package
+def recover_private_key(package, storage_key):
+    nonce = base64.b64decode(
+        package["nonce"], validate=True
+    )
 
-    def decrypt_file(self, private_key, package):
-        shared_secret = self.kem_manager.decapsulate(
-            private_key,
-            package["kem_ciphertext"]
-        )
+    encrypted_key = base64.b64decode(
+        package["encrypted_key"], validate=True
+    )
 
-        return self.encryption.decrypt(
-            shared_secret,
-            package
-        )
+    aes = AESGCM(storage_key)
+
+    return aes.decrypt(
+        nonce,
+        encrypted_key,
+        b"QuantumVault-MLKEM-768"
+    )
 ```
 
-*Note: This is an interface-level example. The actual `kem_manager` and `encryption` methods must match the project's existing implementations and package format.*
+## 5. Security Considerations
 
-## 5. Integration Requirements
+- The storage key must not be saved alongside the encrypted private key in plaintext.
+- A production implementation should use an OS-backed key store, hardware-backed protection, or a properly designed password-based key-encryption mechanism.
+- Nonces must be unique for each encryption under the same key.
+- Authentication failures must prevent private-key recovery.
+- Private-key bytes should never be printed or written to application logs.
+- Password-derived keys require a dedicated password KDF such as Argon2id or scrypt, with appropriate parameters and salts.
 
-The cryptographic service is intended to communicate with the filesystem module through a simple interface:
+## 6. Outcome
 
-| Operation | Input | Expected output |
-|---|---|---|
-| Encrypt | Public key and file bytes | Encrypted package |
-| Decrypt | Private key and encrypted package | Original file bytes |
-| Key generation | Key-generation request | Public/private key pair |
+A private-key protection design was prepared using authenticated encryption. The work established a separation between the ML-KEM private key and the key used to protect it at rest.
 
-The filesystem module will handle file storage and retrieval, while the cryptographic service will handle encryption, decryption, and cryptographic validation.
+The implementation remains a prototype until secure storage-key provisioning, persistence, access control, and recovery behavior are integrated and tested.
 
-## 6. Security Considerations
+## 7. Next Steps
 
-- Private keys must not be exposed through backend responses.
-- Sensitive cryptographic values must not appear in application logs.
-- Invalid encrypted packages must be rejected.
-- AES-GCM authentication failures must prevent plaintext from being returned.
-- Key storage and access control require additional implementation.
-
-## 7. Outcome
-
-A modular cryptographic service design was prepared to separate encryption logic from filesystem and backend responsibilities. This establishes an interface for future integration without tightly coupling cryptographic operations to application logic.
-
-## 8. Next Steps
-
-- Develop the private-key storage and retrieval mechanism.
-- Define secure key access between the cryptographic service and backend.
-- Begin connecting the cryptographic service with the filesystem module.
-- Add integration tests for file encryption and decryption.
+- Develop a dedicated key-management module.
+- Define secure storage-key provisioning and retrieval.
+- Integrate protected private-key loading with the cryptographic service.
+- Test key recovery and authentication failure scenarios.
+- Coordinate the key-storage interface with the backend team.
