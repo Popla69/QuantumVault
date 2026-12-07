@@ -1,0 +1,103 @@
+# Day 17 Progress Report
+
+**Project:** QuantumVault  
+**Role:** Member 1 – Cryptography & Post-Quantum Cryptography Engineer  
+**Focus:** Key Management Module Design and Implementation
+
+## 1. Objective
+
+The objective was to design a centralized key-management module responsible for handling ML-KEM-768 key material and coordinating protected private-key storage and retrieval.
+
+## 2. Work Performed
+
+- Reviewed the private-key protection approach developed during Day 16.
+- Designed a separate Key Manager component to isolate key operations from encryption logic.
+- Defined functions for key generation, public-key retrieval, private-key protection, and private-key recovery.
+- Considered how the module should communicate with the cryptographic service.
+- Added validation requirements for missing, corrupted, or incorrectly formatted key files.
+- Reviewed the importance of preventing private-key exposure through logs and API responses.
+
+## 3. Proposed Module Structure
+
+```text
+crypto/
+│
+├── kem_manager.py
+├── key_manager.py
+├── key_protection.py
+├── key_derivation.py
+├── encryption.py
+└── crypto_service.py
+```
+
+## 4. Initial Implementation
+
+A basic Key Manager interface was prepared to organize key-generation and key-access operations.
+
+```python
+from pathlib import Path
+from pqcrypto.kem.ml_kem_768 import keygen
+
+class KeyManager:
+
+    def __init__(self, storage_path):
+        self.storage_path = Path(storage_path)
+        self.storage_path.mkdir(
+            parents=True,
+            exist_ok=True
+        )
+
+    def generate_keypair(self):
+        public_key, private_key = keygen()
+
+        return {
+            "public_key": public_key,
+            "private_key": private_key
+        }
+
+    def save_public_key(self, public_key, filename):
+        path = self.storage_path / filename
+        path.write_bytes(public_key)
+
+    def load_public_key(self, filename):
+        path = self.storage_path / filename
+
+        if not path.exists():
+            raise FileNotFoundError("Public key not found")
+
+        return path.read_bytes()
+```
+
+The private-key persistence operation is intentionally delegated to the protected storage component rather than writing private-key bytes directly to disk.
+
+## 5. Key Management Responsibilities
+
+| Operation | Responsibility |
+|---|---|
+| Key generation | Generate ML-KEM-768 key pairs |
+| Public-key storage | Store and retrieve public keys |
+| Private-key protection | Encrypt private keys before persistence |
+| Private-key recovery | Authenticate and recover protected keys |
+| Validation | Check key presence and expected format |
+| Access control | Restrict access to private-key operations |
+
+## 6. Security Considerations
+
+- Private keys must never be stored in plaintext.
+- Public keys should be associated with authenticated identities to prevent key substitution.
+- Key files should have clear ownership and access restrictions.
+- The Key Manager should avoid exposing sensitive key material through logs or error messages.
+- Key backup and recovery procedures must preserve confidentiality.
+- Key identifiers and versions should be considered to support future rotation.
+
+## 7. Outcome
+
+A modular Key Manager design was prepared to separate key lifecycle operations from the main encryption service. Public-key persistence and retrieval were represented in the initial implementation, while private-key operations remain dependent on the protected storage mechanism.
+
+## 8. Next Steps
+
+- Connect the Key Manager with the private-key protection component.
+- Implement protected private-key persistence and recovery.
+- Define key identifiers and version handling.
+- Begin integration with the secure filesystem module.
+- Prepare key-management validation tests.
