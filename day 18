@@ -1,0 +1,127 @@
+# Day 18 Progress Report
+
+**Project:** QuantumVault  
+**Role:** Member 1 – Cryptography & Post-Quantum Cryptography Engineer  
+**Focus:** Protected Private-Key Storage and Retrieval Integration
+
+## 1. Objective
+
+The objective was to connect the Key Manager with the private-key protection component and establish a structured workflow for securely saving and recovering ML-KEM-768 private keys.
+
+## 2. Work Performed
+
+- Reviewed the Key Manager architecture developed during Day 17.
+- Defined the interaction between key generation, private-key protection, and persistent storage.
+- Designed a workflow in which private-key bytes are encrypted before being written to disk.
+- Examined AES-256-GCM authentication for detecting modifications to protected key files.
+- Prepared storage and recovery interfaces for the Key Manager.
+- Considered validation requirements for missing, corrupted, and incompatible key files.
+
+## 3. Protected Key Storage Workflow
+
+```text
+       ML-KEM-768 Key Generation
+                  |
+          +-------+-------+
+          |               |
+      Public Key      Private Key
+          |               |
+          v               v
+    Public Storage   Key Protection
+                          |
+                     AES-256-GCM
+                          |
+                          v
+                 Encrypted Private Key
+                          |
+                          v
+                   Secure Storage
+```
+
+## 4. Initial Implementation
+
+The following example demonstrates how the Key Manager can use the protection layer when persisting private keys.
+
+```python
+import os
+from pathlib import Path
+from cryptography.hazmat.primitives.ciphers.aead import AESGCM
+
+class ProtectedKeyStorage:
+
+    def __init__(self, directory, storage_key):
+        if len(storage_key) != 32:
+            raise ValueError("Invalid storage key")
+
+        self.directory = Path(directory)
+        self.directory.mkdir(parents=True, exist_ok=True)
+        self.storage_key = storage_key
+
+    def save_private_key(self, filename, private_key):
+        nonce = os.urandom(12)
+
+        aes = AESGCM(self.storage_key)
+
+        encrypted = aes.encrypt(
+            nonce,
+            private_key,
+            b"QuantumVault-MLKEM-768"
+        )
+
+        path = self.directory / filename
+        path.write_bytes(nonce + encrypted)
+
+    def load_private_key(self, filename):
+        path = self.directory / filename
+
+        if not path.is_file():
+            raise FileNotFoundError("Protected key not found")
+
+        data = path.read_bytes()
+
+        if len(data) < 28:
+            raise ValueError("Invalid protected key file")
+
+        nonce = data[:12]
+        encrypted = data[12:]
+
+        aes = AESGCM(self.storage_key)
+
+        return aes.decrypt(
+            nonce,
+            encrypted,
+            b"QuantumVault-MLKEM-768"
+        )
+```
+
+## 5. Validation Requirements
+
+| Scenario | Expected behavior |
+|---|---|
+| Correct storage key | Private key recovered |
+| Incorrect storage key | Authentication failure |
+| Modified encrypted key | Authentication failure |
+| Missing key file | File-not-found error |
+| Truncated key file | Validation error |
+| Invalid storage key length | Input rejected |
+
+## 6. Security Considerations
+
+- The storage key must be provisioned independently and protected by an appropriate operating-system or hardware-backed mechanism.
+- The storage key should not be hardcoded or stored beside the encrypted private key.
+- File permissions and access controls must restrict access to protected key files.
+- Key backups and recovery procedures must preserve confidentiality.
+- Sensitive key material should not be logged or unnecessarily retained in memory.
+- File replacement and concurrent access require additional safeguards.
+
+## 7. Outcome
+
+A protected private-key storage and retrieval interface was outlined to connect the Key Manager with AES-256-GCM-based key protection. This provides the foundation for integrating key lifecycle operations into the wider QuantumVault architecture.
+
+## 8. Next Steps
+
+- Connect protected key storage to the main Key Manager.
+- Validate key generation, persistence, and recovery as a complete workflow.
+- Coordinate the interface with the secure filesystem module.
+- Add key-versioning and rotation requirements.
+- Prepare integration tests for Week 4.
