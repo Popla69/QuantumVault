@@ -1,0 +1,104 @@
+# Day 19 Progress Report
+
+**Project:** QuantumVault  
+**Role:** Member 1 – Cryptography & Post-Quantum Cryptography Engineer  
+**Week:** 4  
+**Focus:** Cryptographic Component Integration and End-to-End Workflow Preparation
+
+## 1. Objective
+
+The objective was to begin integrating the cryptographic components developed during the previous weeks into a unified workflow. The focus was on connecting ML-KEM-768 key management, private-key protection, HKDF-SHA-256, and AES-256-GCM encryption and decryption.
+
+## 2. Work Performed
+
+- Reviewed the existing cryptographic modules and their interfaces.
+- Examined the interaction between the Key Manager and CryptoService.
+- Defined the sequence for generating, protecting, retrieving, and using ML-KEM-768 key pairs.
+- Reviewed the encrypted package format required for communication between the cryptographic and filesystem modules.
+- Identified dependencies between key retrieval, KEM decapsulation, key derivation, and AES-GCM operations.
+- Prepared an end-to-end integration workflow for file encryption and decryption.
+- Reviewed exception-handling requirements for invalid keys and authentication failures.
+
+## 3. Integration Workflow
+
+The proposed integrated workflow follows these stages:
+
+**Encryption:**
+
+1. Retrieve the recipient's authenticated ML-KEM-768 public key.
+2. Perform ML-KEM encapsulation to generate a shared secret and KEM ciphertext.
+3. Generate a random salt and derive a 256-bit AES key using HKDF-SHA-256.
+4. Generate a unique 96-bit nonce.
+5. Encrypt the file data using AES-256-GCM.
+6. Package the KEM ciphertext, salt, nonce, and encrypted payload.
+
+**Decryption:**
+
+1. Retrieve the corresponding protected ML-KEM private key.
+2. Recover the private key through the Key Manager.
+3. Decapsulate the KEM ciphertext.
+4. Derive the AES key using the stored salt.
+5. Authenticate and decrypt the encrypted payload using AES-256-GCM.
+6. Return plaintext only after successful authentication.
+
+## 4. Integration Architecture
+
+```text
+             Key Manager
+                  |
+          +-------+-------+
+          |               |
+      Public Key     Private Key
+          |               |
+          v               v
+       ML-KEM-768      Decapsulation
+          |               |
+      KEM Ciphertext   Shared Secret
+          |               |
+          |               v
+          |          HKDF-SHA-256
+          |               |
+          |           AES Key
+          |               |
+          |               v
+          |          AES-256-GCM
+          |               |
+          +-------+-------+
+                  |
+           Encrypted Package
+                  |
+                  v
+            File Storage
+```
+
+## 5. Integration Requirements
+
+| Component | Integration responsibility |
+|---|---|
+| Key Manager | Key generation and protected key retrieval |
+| ML-KEM-768 | Shared-secret establishment |
+| HKDF-SHA-256 | AES key derivation |
+| AES-256-GCM | Authenticated file encryption |
+| CryptoService | Coordination of cryptographic operations |
+| Filesystem Module | Encrypted package persistence |
+
+## 6. Security Considerations
+
+- Public keys must be authenticated before use.
+- Private keys must be recovered only through the protected Key Manager.
+- Nonces must not be reused with the same AES key.
+- Package metadata should be authenticated using AES-GCM associated data (AAD).
+- Invalid authentication tags must prevent plaintext recovery.
+- Cryptographic secrets must not be exposed through logs or API responses.
+
+## 7. Outcome
+
+The integration workflow and component dependencies were reviewed and organized into a unified architecture. This establishes the foundation for end-to-end integration testing between the cryptographic subsystem and the secure filesystem.
+
+## 8. Next Steps
+
+- Connect the individual modules into an executable workflow.
+- Validate key generation, protected storage, and key recovery.
+- Perform complete file encryption and decryption tests.
+- Test corrupted packages and incorrect-key scenarios.
+- Begin performance and security evaluation.
